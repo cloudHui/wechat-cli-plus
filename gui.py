@@ -102,13 +102,13 @@ def log_textbox_append(textbox: ctk.CTkTextbox, text: str):
         pass
 
 
-class WeChatAssistantApp(ctk.CTk):
+class ToolsApp(ctk.CTk):
     def __init__(self):
         super().__init__()
 
-        self.title("微信 AI 增量总结助手")
-        self.geometry("1040x700")
-        self.minsize(940, 620)
+        self.title("工具 · 微信总结 & 自动工具")
+        self.geometry("1100x720")
+        self.minsize(980, 640)
 
         # 线程通信队列与全局状态
         self.log_queue = queue.Queue()
@@ -128,11 +128,13 @@ class WeChatAssistantApp(ctk.CTk):
         self.grid_columnconfigure(1, weight=1)
 
         self._build_sidebar()
-        self._build_views()
+        self._build_wechat_module()
+        self._build_autotool_module()
 
-        # 默认选中第一个视图并开启队列消费者
-        self.select_view("summary")
+        # 默认选中第一个主模块并开启队列消费者
+        self.select_main_module("wechat")
         self.after(100, self._process_queues)
+        self.protocol("WM_DELETE_WINDOW", self._on_window_close)
 
     def _set_app_icon(self):
         """设置专属窗口与任务栏图标"""
@@ -148,18 +150,66 @@ class WeChatAssistantApp(ctk.CTk):
     def _build_sidebar(self):
         self.sidebar_frame = ctk.CTkFrame(self, width=190, corner_radius=0)
         self.sidebar_frame.grid(row=0, column=0, sticky="nsew")
-        self.sidebar_frame.grid_rowconfigure(7, weight=1)
+        self.sidebar_frame.grid_rowconfigure(5, weight=1)
 
         # 品牌 LOGO
         self.logo_label = ctk.CTkLabel(
             self.sidebar_frame,
-            text="⚡ 微信 AI 总结",
-            font=ctk.CTkFont(size=19, weight="bold")
+            text="🛠️ 工具",
+            font=ctk.CTkFont(size=20, weight="bold")
         )
         self.logo_label.grid(row=0, column=0, padx=20, pady=(20, 15))
 
-        self.nav_buttons = {}
-        views = [
+        # 两个主要功能入口
+        self.btn_main_wechat = ctk.CTkButton(
+            self.sidebar_frame,
+            text="💬 微信总结",
+            height=42,
+            corner_radius=8,
+            font=ctk.CTkFont(size=15, weight="bold"),
+            fg_color=("gray75", "gray30"),
+            text_color=("gray10", "gray90"),
+            hover_color=("gray75", "gray25"),
+            anchor="w",
+            command=lambda: self.select_main_module("wechat")
+        )
+        self.btn_main_wechat.grid(row=1, column=0, padx=12, pady=6, sticky="ew")
+
+        self.btn_main_autotool = ctk.CTkButton(
+            self.sidebar_frame,
+            text="⚡ 自动工具",
+            height=42,
+            corner_radius=8,
+            font=ctk.CTkFont(size=15, weight="bold"),
+            fg_color="transparent",
+            text_color=("gray10", "gray90"),
+            hover_color=("gray75", "gray25"),
+            anchor="w",
+            command=lambda: self.select_main_module("autotool")
+        )
+        self.btn_main_autotool.grid(row=2, column=0, padx=12, pady=6, sticky="ew")
+
+        # 底部外观模式切换
+        self.appearance_label = ctk.CTkLabel(self.sidebar_frame, text="主题模式:", font=ctk.CTkFont(size=12))
+        self.appearance_label.grid(row=6, column=0, padx=20, pady=(10, 0), sticky="w")
+        self.appearance_mode_menu = ctk.CTkOptionMenu(
+            self.sidebar_frame,
+            values=["Dark", "Light", "System"],
+            command=ctk.set_appearance_mode
+        )
+        self.appearance_mode_menu.grid(row=7, column=0, padx=20, pady=(5, 20), sticky="ew")
+
+    def _build_wechat_module(self):
+        self.wechat_container = ctk.CTkFrame(self, fg_color="transparent")
+        self.wechat_container.grid_rowconfigure(1, weight=1)
+        self.wechat_container.grid_columnconfigure(0, weight=1)
+
+        # 顶部二级导航
+        self.wechat_top_bar = ctk.CTkFrame(self.wechat_container, height=44, corner_radius=8)
+        self.wechat_top_bar.grid(row=0, column=0, sticky="ew", padx=10, pady=(0, 10))
+        self.wechat_top_bar.grid_columnconfigure(0, weight=1)
+
+        self.wechat_subnav_items = [
             ("summary", "⚡ 增量总结"),
             ("keys", "🔑 密钥管理"),
             ("groups", "🎯 监控群聊"),
@@ -168,71 +218,88 @@ class WeChatAssistantApp(ctk.CTk):
             ("cleanup", "🧹 隐私清理"),
         ]
 
-        for idx, (view_id, title) in enumerate(views, start=1):
-            btn = ctk.CTkButton(
-                self.sidebar_frame,
-                text=title,
-                height=38,
-                corner_radius=8,
-                font=ctk.CTkFont(size=14),
-                fg_color="transparent",
-                text_color=("gray10", "gray90"),
-                hover_color=("gray75", "gray25"),
-                anchor="w",
-                command=lambda v=view_id: self.select_view(v)
-            )
-            btn.grid(row=idx, column=0, padx=12, pady=4, sticky="ew")
-            self.nav_buttons[view_id] = btn
-
-        # 底部外观模式切换
-        self.appearance_label = ctk.CTkLabel(self.sidebar_frame, text="主题模式:", font=ctk.CTkFont(size=12))
-        self.appearance_label.grid(row=8, column=0, padx=20, pady=(10, 0), sticky="w")
-        self.appearance_mode_menu = ctk.CTkOptionMenu(
-            self.sidebar_frame,
-            values=["Dark", "Light", "System"],
-            command=ctk.set_appearance_mode
+        self.wechat_subnav = ctk.CTkSegmentedButton(
+            self.wechat_top_bar,
+            values=[title for _, title in self.wechat_subnav_items],
+            command=self._on_wechat_subnav_changed,
+            font=ctk.CTkFont(size=13, weight="bold"),
+            height=32,
         )
-        self.appearance_mode_menu.grid(row=9, column=0, padx=20, pady=(5, 20), sticky="ew")
+        self.wechat_subnav.set("⚡ 增量总结")
+        self.wechat_subnav.grid(row=0, column=0, sticky="w", padx=10, pady=6)
 
-    def _build_views(self):
+        # 内容容器
+        self.wechat_view_container = ctk.CTkFrame(self.wechat_container, fg_color="transparent")
+        self.wechat_view_container.grid(row=1, column=0, sticky="nsew", padx=10, pady=0)
+        self.wechat_view_container.grid_rowconfigure(0, weight=1)
+        self.wechat_view_container.grid_columnconfigure(0, weight=1)
+
+        # 挂载子视图
         self.views = {}
+        self.views["summary"] = self._create_summary_view(self.wechat_view_container)
+        self.views["keys"] = self._create_keys_view(self.wechat_view_container)
+        self.views["groups"] = self._create_groups_view(self.wechat_view_container)
+        self.views["model"] = self._create_model_view(self.wechat_view_container)
+        self.views["history"] = self._create_history_view(self.wechat_view_container)
+        self.views["cleanup"] = self._create_cleanup_view(self.wechat_view_container)
 
-        # 1. 增量总结视图
-        self.views["summary"] = self._create_summary_view()
-        # 2. 密钥管理视图
-        self.views["keys"] = self._create_keys_view()
-        # 3. 监控群聊视图
-        self.views["groups"] = self._create_groups_view()
-        # 4. AI 模型视图
-        self.views["model"] = self._create_model_view()
-        # 5. 历史归档视图
-        self.views["history"] = self._create_history_view()
-        # 6. 隐私清理视图
-        self.views["cleanup"] = self._create_cleanup_view()
+        self.select_wechat_view("summary")
 
-    def select_view(self, name: str):
-        # 切换高亮按钮
-        for v_id, btn in self.nav_buttons.items():
-            if v_id == name:
-                btn.configure(fg_color=("gray75", "gray30"))
-            else:
-                btn.configure(fg_color="transparent")
+    def _on_wechat_subnav_changed(self, selected_title: str):
+        for vid, title in self.wechat_subnav_items:
+            if title == selected_title:
+                self.select_wechat_view(vid)
+                break
 
-        # 切换主区域视图
+    def select_wechat_view(self, name: str):
         for v_id, frame in self.views.items():
             if v_id == name:
-                frame.grid(row=0, column=1, sticky="nsew", padx=15, pady=15)
+                frame.grid(row=0, column=0, sticky="nsew")
                 if hasattr(frame, "on_show"):
                     frame.on_show()
             else:
                 frame.grid_forget()
 
+    def select_view(self, name: str):
+        """兼容接口"""
+        self.select_wechat_view(name)
+
+    def _build_autotool_module(self):
+        from lingxi_view import AutoToolsFrame
+        self.autotool_container = AutoToolsFrame(self, self)
+
+    def select_main_module(self, mod_id: str):
+        if mod_id == "wechat":
+            self.btn_main_wechat.configure(fg_color=("gray75", "gray30"))
+            self.btn_main_autotool.configure(fg_color="transparent")
+            if hasattr(self, "autotool_container"):
+                self.autotool_container.grid_forget()
+            if hasattr(self, "wechat_container"):
+                self.wechat_container.grid(row=0, column=1, sticky="nsew", padx=15, pady=15)
+        else:
+            self.btn_main_autotool.configure(fg_color=("gray75", "gray30"))
+            self.btn_main_wechat.configure(fg_color="transparent")
+            if hasattr(self, "wechat_container"):
+                self.wechat_container.grid_forget()
+            if hasattr(self, "autotool_container"):
+                self.autotool_container.grid(row=0, column=1, sticky="nsew", padx=15, pady=15)
+                if hasattr(self.autotool_container, "refresh_all_data"):
+                    self.autotool_container.refresh_all_data()
+
+    def _on_window_close(self):
+        if hasattr(self, "autotool_container"):
+            try:
+                self.autotool_container.on_close()
+            except Exception:
+                pass
+        self.destroy()
+
     # =========================================================================
     # 视图 1：增量总结 (主视图)
     # =========================================================================
-    def _create_summary_view(self):
+    def _create_summary_view(self, parent=None):
         """构建增量总结主视图：包含状态栏、密钥抽屉、操作栏、动态进度及成果/日志双标签页"""
-        frame = ctk.CTkFrame(self, fg_color="transparent")
+        frame = ctk.CTkFrame(parent or self, fg_color="transparent")
         frame.grid_columnconfigure(0, weight=1)
         frame.grid_rowconfigure(4, weight=1)
 
@@ -638,9 +705,9 @@ class WeChatAssistantApp(ctk.CTk):
     # =========================================================================
     # 视图 2：密钥管理
     # =========================================================================
-    def _create_keys_view(self):
+    def _create_keys_view(self, parent=None):
         """构建密钥提取与扫码工具视图"""
-        frame = ctk.CTkFrame(self, fg_color="transparent")
+        frame = ctk.CTkFrame(parent or self, fg_color="transparent")
         frame.grid_columnconfigure(0, weight=1)
 
         card = ctk.CTkFrame(frame, corner_radius=10)
@@ -735,9 +802,9 @@ class WeChatAssistantApp(ctk.CTk):
     # =========================================================================
     # 视图 3：监控群聊 (精细清单勾选 + 微信活跃群直接呈现点选)
     # =========================================================================
-    def _create_groups_view(self):
+    def _create_groups_view(self, parent=None):
         """构建监控群聊管理视图：上下双卡片架构"""
-        frame = ctk.CTkFrame(self, fg_color="transparent")
+        frame = ctk.CTkFrame(parent or self, fg_color="transparent")
         frame.grid_columnconfigure(0, weight=1)
         frame.grid_rowconfigure((0, 1), weight=1)
 
@@ -1071,8 +1138,8 @@ class WeChatAssistantApp(ctk.CTk):
     # =========================================================================
     # 视图 4：AI 模型配置
     # =========================================================================
-    def _create_model_view(self):
-        frame = ctk.CTkFrame(self, fg_color="transparent")
+    def _create_model_view(self, parent=None):
+        frame = ctk.CTkFrame(parent or self, fg_color="transparent")
         frame.grid_columnconfigure(0, weight=1)
 
         card = ctk.CTkFrame(frame, corner_radius=10)
@@ -1175,8 +1242,8 @@ class WeChatAssistantApp(ctk.CTk):
     # =========================================================================
     # 视图 5：历史归档
     # =========================================================================
-    def _create_history_view(self):
-        frame = ctk.CTkFrame(self, fg_color="transparent")
+    def _create_history_view(self, parent=None):
+        frame = ctk.CTkFrame(parent or self, fg_color="transparent")
         frame.grid_columnconfigure(0, weight=1)
         frame.grid_rowconfigure(1, weight=1)
 
@@ -1258,9 +1325,9 @@ class WeChatAssistantApp(ctk.CTk):
     # =========================================================================
     # 视图 6：隐私清理
     # =========================================================================
-    def _create_cleanup_view(self):
+    def _create_cleanup_view(self, parent=None):
         """构建隐私清理卡片视图"""
-        frame = ctk.CTkFrame(self, fg_color="transparent")
+        frame = ctk.CTkFrame(parent or self, fg_color="transparent")
         frame.grid_columnconfigure(0, weight=1)
 
         cards_data = [
@@ -1346,8 +1413,12 @@ class WeChatAssistantApp(ctk.CTk):
             messagebox.showinfo("完成", "等级 3 终极销毁完成！电脑未残留任何隐私痕迹。")
 
 
+
+WeChatAssistantApp = ToolsApp
+
+
 def main():
-    app = WeChatAssistantApp()
+    app = ToolsApp()
     app.mainloop()
 
 
