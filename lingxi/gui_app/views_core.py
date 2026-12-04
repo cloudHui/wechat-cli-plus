@@ -108,7 +108,6 @@ class AccountsView(ctk.CTkFrame):
         head.grid(row=0, column=0, sticky="ew", padx=12, pady=(12, 6))
         head.grid_columnconfigure(0, weight=1)
         ctk.CTkLabel(head, text="共享账号池", font=ctk.CTkFont(family=FONT_MAIN, size=16, weight="bold")).grid(row=0, column=0, sticky="w")
-        ctk.CTkButton(head, text="🔄 刷新", width=70, height=28, command=app.refresh_all_data).grid(row=0, column=1, padx=4)
 
         self.acc_scroll = ctk.CTkScrollableFrame(left, corner_radius=8)
         self.acc_scroll.grid(row=1, column=0, sticky="nsew", padx=12, pady=(0, 12))
@@ -137,6 +136,17 @@ class AccountsView(ctk.CTkFrame):
         self.btn_login.grid(row=8, column=0, padx=16, pady=(4, 10), sticky="ew")
         self.lbl_fb = ctk.CTkLabel(right, text="", font=ctk.CTkFont(family=FONT_MAIN, size=12), wraplength=300, justify="left")
         self.lbl_fb.grid(row=9, column=0, padx=16, pady=(2, 12), sticky="w")
+
+        # 输入发生变动或获得焦点时立即抹去历史报错
+        for ent in (self.ent_name, self.ent_phone, self.ent_code):
+            ent.bind("<Key>", lambda e: self.lbl_fb.configure(text=""))
+            ent.bind("<FocusIn>", lambda e: self.lbl_fb.configure(text=""))
+
+    def _ui(self, fn):
+        if hasattr(self.app, "ui_call"):
+            self.app.ui_call(fn)
+        else:
+            self.after(0, fn)
 
     @staticmethod
     def _field(parent, row, label, placeholder):
@@ -187,25 +197,32 @@ class AccountsView(ctk.CTkFrame):
             try:
                 res = self.app.server.api("/api/logins/sms", {"phone": phone})
                 if res.get("reused"):
-                    self.after(0, lambda: self._feedback("✔ 该号码已登录且有效，已直接复用。", "lightgreen"))
-                    self.after(0, self.app.refresh_all_data)
+                    self._ui(lambda: (
+                        self._feedback("✔ 该号码已登录且有效，已直接复用。", "lightgreen"),
+                        self.app.refresh_all_data()
+                    ))
                     return
                 self.sms_request_id = res.get("sms_request_id") or ""
                 self.sms_cooldown_until = time.time() + int(res.get("retry_after") or 60)
-                if res.get("slider_required"):
-                    self.after(0, lambda: self._feedback("⚠ 触发官方滑块风控，已唤起滑块窗口，请拖动完成验证。", "orange"))
-                    self.after(0, lambda: self.app.open_web("/accounts"))
-                else:
-                    msg = f"✔ 验证码已发至 {res.get('phone_masked', phone)}"
-                    self.app.log(f"[短信] {msg}")
-                    self.after(0, lambda: self._feedback(msg, "lightgreen"))
+                msg = f"✔ 验证码已发至 {res.get('phone_masked', phone)}"
+                self.app.log(f"[短信] {msg}")
+                self._ui(lambda: self._feedback(msg, "lightgreen"))
             except Exception as exc:
                 self.app.log(f"[短信] 失败：{exc}")
-                self.after(0, lambda e=str(exc): self._feedback(f"❌ {e}", "#ff6b6b"))
+                self._ui(lambda e=str(exc): self._feedback(f"❌ {e}", "#ff6b6b"))
             finally:
-                self.after(0, self.tick_cooldown)
+                self._ui(self.tick_cooldown)
 
         threading.Thread(target=_work, daemon=True).start()
+
+    def _clear_inputs(self):
+        """登录成功后清空右侧表单输入与倒计时状态"""
+        self.ent_phone.delete(0, "end")
+        self.ent_code.delete(0, "end")
+        self.ent_name.delete(0, "end")
+        self.sms_request_id = ""
+        self.sms_cooldown_until = 0.0
+        self.btn_sms.configure(state="normal", text="获取验证码")
 
     def _submit_login(self):
         phone, code, name = self.ent_phone.get().strip(), self.ent_code.get().strip(), self.ent_name.get().strip()
@@ -221,18 +238,61 @@ class AccountsView(ctk.CTkFrame):
                 res = self.app.server.api("/api/logins/login", payload, timeout=35)
                 msg = res.get("message") or "登录成功！"
                 self.app.log(f"[账号] {phone[:3]}****{phone[-4:]} {msg}")
-                self.after(0, lambda: (self._feedback(f"✔ {msg}", "lightgreen"), self.ent_code.delete(0, "end"), self.app.refresh_all_data()))
+                self._ui(lambda: (
+                    self._feedback(f"✔ {msg}（已安全存入本地账号池）", "lightgreen"),
+                    self._clear_inputs(),
+                    self.app.refresh_all_data()
+                ))
             except Exception as exc:
                 err = str(exc)
+                err_code = getattr(exc, "code", "")
+                err_data = getattr(exc, "data", {})
                 self.app.log(f"[账号] 登录失败：{err}")
-                if "滑块" in err or "214100" in err:
-                    self.after(0, lambda: self.app.open_web("/accounts"))
-                    self.after(0, lambda: self._feedback("⚠ 移动风控拦截：已唤起滑块窗口，请拖动滑块通过后重新点击登录。", "orange"))
-                self.after(0, lambda e=err: self._feedback(f"❌ {e}", "#ff6b6b"))
+                if err_code == "214100" or "滑块" in err or "214100" in err:
+                    try:
+                        challenge = err_data.get("slider_challenge") or {}
+                        t_res = self.app.server.api("/api/logins/slider-ticket", {
+                            "phone": phone, "code": code, "name": name,
+                            "sms_request_id": self.sms_request_id,
+                            "challenge": challenge
+                        })
+                        ticket = t_res.get("ticket")
+                        if ticket:
+                            self._ui(lambda: self._feedback("⏳ 已弹出专属验证滑块，请在网页拖动滑块完成验证…", "#38bdf8"))
+                            self._ui(lambda t=ticket: self.app.open_web(f"/slider-verify?ticket={t}"))
+                            self._start_slider_polling(ticket)
+                            return
+                    except Exception as e:
+                        self.app.log(f"[滑块] 创建验证会话失败：{e}")
+                self._ui(lambda e=err: self._feedback(f"❌ {e}", "#ff6b6b"))
             finally:
-                self.after(0, lambda: self.btn_login.configure(state="normal", text="✅ 登录并加入账号池"))
+                self._ui(lambda: self.btn_login.configure(state="normal", text="✅ 登录并加入账号池"))
 
         threading.Thread(target=_work, daemon=True).start()
+
+    def _start_slider_polling(self, ticket: str, count: int = 75):
+        if count <= 0:
+            return
+
+        def _poll():
+            try:
+                res = self.app.server.api(f"/api/logins/slider-ticket/{ticket}")
+                st = res.get("status")
+                if st == "success":
+                    self._ui(lambda: (
+                        self._feedback("✔ 登录成功！（已安全存入本地账号池）", "lightgreen"),
+                        self._clear_inputs(),
+                        self.app.refresh_all_data()
+                    ))
+                    return
+                elif st == "failed":
+                    self._ui(lambda: self._feedback(f"❌ {res.get('error', '滑块验证未通过')}", "#ff6b6b"))
+                    return
+            except Exception:
+                pass
+            self._ui(lambda: self.after(800, lambda: self._start_slider_polling(ticket, count - 1)))
+
+        threading.Thread(target=_poll, daemon=True).start()
 
     def _check(self, acc: dict):
         self.app.trigger_task("/api/logins/check", {"id": acc["id"]}, f"校验 {acc['phone_masked']}", timeout=35)

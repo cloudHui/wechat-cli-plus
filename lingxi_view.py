@@ -43,6 +43,7 @@ class AutoToolsFrame(ctk.CTkFrame):
         self.chat_queue: queue.Queue[tuple[str, str]] = queue.Queue()
         self.accounts: list[dict] = []
         self.data_queue: queue.Queue = queue.Queue()
+        self.ui_queue: queue.Queue = queue.Queue()
         self.server = EmbeddedServerManager(self.log)
 
         self.grid_rowconfigure(1, weight=1)
@@ -128,6 +129,10 @@ class AutoToolsFrame(ctk.CTkFrame):
     def select_view(self, name: str):
         self.select_sub_view(name)
 
+    def ui_call(self, fn):
+        """线程安全投递 UI 主线程任务"""
+        self.ui_queue.put(fn)
+
     def log(self, msg: str):
         self.log_queue.put(f"[{datetime.datetime.now().strftime('%H:%M:%S')}] {msg}\n")
 
@@ -182,6 +187,12 @@ class AutoToolsFrame(ctk.CTkFrame):
         threading.Thread(target=_work, daemon=True, name="autotool-task").start()
 
     def _poll_queues(self):
+        while not self.ui_queue.empty():
+            try:
+                fn = self.ui_queue.get_nowait()
+                fn()
+            except Exception:
+                pass
         while not self.data_queue.empty():
             self._apply_data(*self.data_queue.get_nowait())
         if "dashboard" in self.views and hasattr(self.views["dashboard"], "txt_logs"):

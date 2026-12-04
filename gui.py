@@ -57,7 +57,9 @@ from auto_summary import (
     load_state,
     save_state,
     get_subprocess_flags,
-    get_stored_keys
+    get_stored_keys,
+    list_agy_models,
+    DEFAULT_AGY_MODEL
 )
 
 try:
@@ -1150,13 +1152,21 @@ class ToolsApp(ctk.CTk):
 
         desc = ctk.CTkLabel(
             card,
-            text="微信增量消息优先使用本地已安装的官方 agy CLI (Gemini Flash，免 Key 极速提炼)；\n"
+            text="微信增量消息优先使用本地已安装的官方 agy CLI (Gemini 4 Hydrogen (Low)，免 Key 极速提炼)；\n"
                  "如果想切换为云端 DeepSeek、Gemini API 或本地 Ollama 模型，可在下方设置。",
             font=ctk.CTkFont(size=13),
             text_color="gray",
             justify="left"
         )
         desc.pack(anchor="w", padx=20, pady=(0, 15))
+
+        # agy 模型档位：默认最低档，选择即保存
+        agy_row = ctk.CTkFrame(card, fg_color="transparent")
+        agy_row.pack(fill="x", padx=20, pady=(0, 15))
+        ctk.CTkLabel(agy_row, text="agy 模型:", font=ctk.CTkFont(size=13, weight="bold")).pack(side="left", padx=(0, 10))
+        self.agy_menu = ctk.CTkOptionMenu(agy_row, width=280, values=[DEFAULT_AGY_MODEL], command=self._pick_agy_model)
+        self.agy_menu.pack(side="left", padx=(0, 8))
+        ctk.CTkButton(agy_row, text="🔍 查询可选档位", width=120, command=self._query_agy_models).pack(side="left")
 
         # 预设快速选择
         preset_frame = ctk.CTkFrame(card, fg_color="transparent")
@@ -1209,6 +1219,23 @@ class ToolsApp(ctk.CTk):
         frame.on_show = on_show
         return frame
 
+    def _pick_agy_model(self, choice: str):
+        update_full_config(agy_model=choice.split(" ")[0])
+        self._refresh_summary_status()
+
+    def _query_agy_models(self):
+        def work():
+            models = list_agy_models()
+            self.after(0, lambda: self._show_agy_models(models))
+        threading.Thread(target=work, daemon=True).start()
+
+    def _show_agy_models(self, models):
+        if not models:
+            return messagebox.showwarning("提示", "未查询到可用模型，请确认已安装并登录 agy。")
+        cur = load_full_config().get("agy_model") or DEFAULT_AGY_MODEL
+        self.agy_menu.configure(values=[f"{i}  ({n})" for i, n in models])
+        self.agy_menu.set(next((f"{i}  ({n})" for i, n in models if i == cur), cur))
+
     def _toggle_key_visibility(self):
         if self.ent_api_key.cget("show") == "*":
             self.ent_api_key.configure(show="")
@@ -1226,6 +1253,7 @@ class ToolsApp(ctk.CTk):
         self._save_ai_config()
 
     def _load_ai_config_display(self):
+        self.agy_menu.set(load_full_config().get("agy_model") or DEFAULT_AGY_MODEL)
         _, url, key = load_user_config()
         self._set_api_url(url)
         self.ent_api_key.delete(0, "end")

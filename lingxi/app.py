@@ -726,26 +726,18 @@ def create_app(*, enable_recharge=False, recharge_manager=None, recharge_schedul
         finally:
             held_lock.release()
 
-    @app.post("/api/logins/login")
-    @app.post("/api/login")
-    @app.post('/api/logins/relogin')
-    def login():
-        value = request.get_json(silent=True)
-        relogin = request.path == '/api/logins/relogin'
-        target = unified.get_id(value.get('id')) if relogin else None
-        if relogin and target is None:
-            return jsonify(error='账号已退出，请重新添加账号。'), 404
+    def _do_login(value, manage=True, relogin=False, target=None):
         phone, code = target.phone if relogin else value.get('phone'), value.get('code')
         if not isinstance(phone, str) or not isinstance(code, str):
             return jsonify(error="请输入手机号和短信验证码。"), 400
         name = '' if relogin else value.get('name','')
         if not isinstance(name, str) or len(name.strip()) > 40:
             return jsonify(error="账号备注最多 40 个字。"), 400
-        manage = request.path.startswith('/api/logins/')
         current = account()
         held_lock = login_operation_lock(current, manage)
         if not held_lock.acquire(blocking=False):
             return jsonify(error="正在登录或接收回复，请稍候。"), 409
+        flow = None
         try:
             with unified.phone_lock(phone):
                 saved = unified.get(phone)
@@ -786,7 +778,7 @@ def create_app(*, enable_recharge=False, recharge_manager=None, recharge_schedul
                     if not manage:
                         current = apply_login(current, saved)
             with accounts_lock:
-                login_flows.pop(session["sid"], None)
+                login_flows.pop(session.get("sid", ""), None)
             return jsonify(account=saved.public(), message='账号已重新登录，任务绑定和备注已保留' if relogin else '账号已加入共享账号池') if manage else jsonify(**current.status(), login_id=saved.id)
         except AppLoginError as exc:
             result = {'error': str(exc), 'code': exc.code}
@@ -802,6 +794,87 @@ def create_app(*, enable_recharge=False, recharge_manager=None, recharge_schedul
             return jsonify(error="连接灵犀登录服务失败，请稍后重试。"), 502
         finally:
             held_lock.release()
+
+    @app.post("/api/logins/login")
+    @app.post("/api/login")
+    @app.post('/api/logins/relogin')
+    def login():
+        value = request.get_json(silent=True) or {}
+        relogin = request.path == '/api/logins/relogin'
+        target = unified.get_id(value.get('id')) if relogin else None
+        if relogin and target is None:
+            return jsonify(error='账号已退出，请重新添加账号。'), 404
+        manage = request.path.startswith('/api/logins/')
+        return _do_login(value, manage=manage, relogin=relogin, target=target)
+
+    slider_login_tickets = {}
+
+    @app.post("/api/logins/slider-ticket")
+    def create_slider_ticket():
+        data = request.get_json(silent=True) or {}
+        phone, code = data.get('phone'), data.get('code')
+        if not phone or not code:
+            return jsonify(error="缺少参数"), 400
+        ticket = secrets.token_hex(16)
+        slider_login_tickets[ticket] = {
+            'phone': phone,
+            'code': code,
+            'name': data.get('name', ''),
+            'sms_request_id': data.get('sms_request_id', ''),
+            'challenge': data.get('challenge') or {},
+            'status': 'pending',
+            'created_at': time.time()
+        }
+        return jsonify(ticket=ticket)
+
+    @app.get("/api/logins/slider-ticket/<ticket>")
+    def get_slider_ticket(ticket):
+        info = slider_login_tickets.get(ticket)
+        if not info:
+            return jsonify(error="会话不存在"), 404
+        return jsonify(status=info['status'], error=info.get('error', ''))
+
+    @app.post("/api/logins/slider-submit")
+    def submit_slider():
+        data = request.get_json(silent=True) or {}
+        ticket, token = data.get('ticket'), data.get('slider_token')
+        info = slider_login_tickets.get(ticket)
+        if not info:
+            return jsonify(error="验证会话已过期，请在客户端重新点击登录"), 404
+        if not token:
+            return jsonify(error="缺少滑块验证凭证"), 400
+
+        login_payload = {
+            'phone': info['phone'],
+            'code': info['code'],
+            'name': info.get('name', ''),
+            'sms_request_id': info.get('sms_request_id'),
+            'slider_token': token
+        }
+        resp = _do_login(login_payload, manage=True)
+        status_code = resp[1] if isinstance(resp, tuple) else getattr(resp, 'status_code', 200)
+        if status_code != 200:
+            body = resp[0] if isinstance(resp, tuple) else resp
+            err_data = body.get_json(silent=True) if hasattr(body, 'get_json') else {}
+            info['status'] = 'failed'
+            info['error'] = err_data.get('error', '登录失败') if isinstance(err_data, dict) else '登录失败'
+            return resp
+        info['status'] = 'success'
+        return resp
+
+    @app.get("/slider-verify")
+    def slider_verify_page():
+        ticket = request.args.get('ticket', '')
+        info = slider_login_tickets.get(ticket)
+        if not info:
+            return "<h3>验证会话已过期，请返回客户端重新获取。</h3>", 404
+        phone = info['phone']
+        phone_masked = phone[:3] + '****' + phone[-4:]
+        challenge = info.get('challenge') or {}
+        app_id = challenge.get('app_id') or LOGIN_SLIDER_APP_ID
+        device_path = challenge.get('device_path') or LOGIN_SLIDER_DEVICE_PATH
+        return render_template('slider_verify.html', ticket=ticket, phone_masked=phone_masked,
+                               app_id=app_id, device_path=device_path)
 
     @app.post('/api/logins/rename')
     def rename_login():

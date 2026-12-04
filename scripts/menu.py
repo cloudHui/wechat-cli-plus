@@ -383,7 +383,7 @@ def get_ai_status(cfg: dict) -> str:
     ]
     for c in agy_candidates:
         if c and os.path.exists(c):
-            return "官方 agy CLI (Gemini Flash，本地免Key)"
+            return "官方 agy CLI (Gemini 4 Hydrogen (Low)，本地免Key)"
 
     if cfg.get("ai_api_key"):
         return f"已配置外部 API ({cfg.get('ai_api_url', '')[:25]}...)"
@@ -407,7 +407,7 @@ def configure_ai_model():
         print(f"备用接口地址: {current_url}")
         print(f"备用密钥状态: {mask_key}")
         print("-" * 65)
-        print("💡 提示：检测到本地已安装官方 agy CLI，无需配置 Key 即可自动使用 Gemini Flash！")
+        print("💡 提示：检测到本地已安装官方 agy CLI，无需配置 Key 即可自动使用 Gemini 4 Hydrogen (Low)！")
         print("   若需额外切换为云端 API，可在下方选择：")
         print("-" * 65)
         print("   [1] 🌟 使用 Google Gemini 官方免费模型 (API Key)")

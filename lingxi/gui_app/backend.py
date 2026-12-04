@@ -10,6 +10,13 @@ import urllib.request
 from runtime_paths import DATA_DIR, VERSION
 
 
+class ApiException(RuntimeError):
+    def __init__(self, message: str, code: str | None = None, data: dict | None = None):
+        super().__init__(message)
+        self.code = str(code) if code else ""
+        self.data = data or {}
+
+
 class EmbeddedServerManager:
     def __init__(self, log_fn):
         self.log = log_fn
@@ -97,11 +104,16 @@ class EmbeddedServerManager:
                 raw = resp.read().decode("utf-8", "replace")
                 return json.loads(raw) if raw else {}
         except urllib.error.HTTPError as exc:
+            body = {}
             try:
-                msg = json.loads(exc.read().decode("utf-8", "replace")).get("error")
+                raw_err = exc.read().decode("utf-8", "replace")
+                if raw_err:
+                    body = json.loads(raw_err)
             except Exception:
-                msg = None
-            raise RuntimeError(msg or f"HTTP {exc.code}") from exc
+                pass
+            msg = body.get("error") if isinstance(body, dict) else None
+            code = body.get("code") if isinstance(body, dict) else None
+            raise ApiException(msg or f"HTTP {exc.code}", code=code, data=body if isinstance(body, dict) else {}) from exc
         except Exception as exc:
             raise RuntimeError(f"请求失败：{exc}") from exc
 

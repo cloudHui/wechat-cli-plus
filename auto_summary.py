@@ -314,7 +314,7 @@ def get_ai_engine_desc(cfg: dict = None) -> str:
     if cfg is None:
         cfg = load_full_config()
     if get_agy_path():
-        return "官方 agy CLI (Gemini Flash，本地免 Key 静默驱动)"
+        return f"官方 agy CLI ({cfg.get('agy_model') or DEFAULT_AGY_MODEL}，本地免 Key 静默驱动)"
     if get_antigravity_exe():
         return "本地 Antigravity 引擎 (Gemini Flash，本地免 Key 静默驱动)"
     if cfg.get("ai_api_key"):
@@ -396,7 +396,17 @@ def get_agy_path() -> str:
 
 
 MAX_CLI_PROMPT_CHARS = 15000
-DEFAULT_AGY_MODEL = "gemini-3.8-flash-medium"
+DEFAULT_AGY_MODEL = "gemini-4-hydrogen-low"  # 可选档位中最低
+
+
+def list_agy_models() -> list:
+    """查询 agy 可用模型，返回 [(id, 显示名)]"""
+    try:
+        out = subprocess.run([get_agy_path(), "models"], capture_output=True, timeout=30,
+                             **get_subprocess_flags()).stdout.decode("utf-8", "replace")
+    except Exception:
+        return []
+    return [tuple(l.split("\t", 1)) for l in out.splitlines() if "\t" in l]
 
 
 def _write_prompt_temp_file(prompt: str) -> str:
