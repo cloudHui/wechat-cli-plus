@@ -39,6 +39,7 @@ if hasattr(sys.stdin, 'reconfigure'):
     sys.stdin.reconfigure(encoding='utf-8', errors='replace')
 
 # 引入核心业务逻辑、配置路径与辅助工具
+import auto_summary
 from auto_summary import (
     BASE_DIR,
     CONFIG_FILE,
@@ -51,7 +52,6 @@ from auto_summary import (
     update_full_config,
     get_today_doc_path,
     get_agy_path,
-    get_antigravity_exe,
     get_ai_engine_desc,
     run_cli_command,
     load_state,
@@ -1152,7 +1152,7 @@ class ToolsApp(ctk.CTk):
 
         desc = ctk.CTkLabel(
             card,
-            text="微信增量消息优先使用本地已安装的官方 agy CLI (Gemini 4 Hydrogen (Low)，免 Key 极速提炼)；\n"
+            text="微信增量消息优先使用本地已安装的官方 agy CLI（免 Key 极速提炼）；\n"
                  "如果想切换为云端 DeepSeek、Gemini API 或本地 Ollama 模型，可在下方设置。",
             font=ctk.CTkFont(size=13),
             text_color="gray",
@@ -1160,13 +1160,16 @@ class ToolsApp(ctk.CTk):
         )
         desc.pack(anchor="w", padx=20, pady=(0, 15))
 
-        # agy 模型档位：默认最低档，选择即保存
+        # agy 模型两级联动：每次打开自动查询，仅放内存不存文件
         agy_row = ctk.CTkFrame(card, fg_color="transparent")
         agy_row.pack(fill="x", padx=20, pady=(0, 15))
         ctk.CTkLabel(agy_row, text="agy 模型:", font=ctk.CTkFont(size=13, weight="bold")).pack(side="left", padx=(0, 10))
-        self.agy_menu = ctk.CTkOptionMenu(agy_row, width=280, values=[DEFAULT_AGY_MODEL], command=self._pick_agy_model)
-        self.agy_menu.pack(side="left", padx=(0, 8))
-        ctk.CTkButton(agy_row, text="🔍 查询可选档位", width=120, command=self._query_agy_models).pack(side="left")
+        self.agy_family_menu = ctk.CTkOptionMenu(agy_row, width=190, values=["加载中..."], command=self._on_agy_family)
+        self.agy_family_menu.pack(side="left", padx=(0, 6))
+        self.agy_tier_menu = ctk.CTkOptionMenu(agy_row, width=100, values=["-"], command=lambda _: self._apply_agy_model())
+        self.agy_tier_menu.pack(side="left", padx=(0, 6))
+        ctk.CTkButton(agy_row, text="🔄", width=36, command=self._query_agy_models).pack(side="left")
+        self._agy_groups = {}
 
         # 预设快速选择
         preset_frame = ctk.CTkFrame(card, fg_color="transparent")
@@ -1219,22 +1222,48 @@ class ToolsApp(ctk.CTk):
         frame.on_show = on_show
         return frame
 
-    def _pick_agy_model(self, choice: str):
-        update_full_config(agy_model=choice.split(" ")[0])
-        self._refresh_summary_status()
-
     def _query_agy_models(self):
-        def work():
-            models = list_agy_models()
-            self.after(0, lambda: self._show_agy_models(models))
-        threading.Thread(target=work, daemon=True).start()
+        threading.Thread(
+            target=lambda: self.after(0, lambda m=list_agy_models(): self._show_agy_models(m)),
+            daemon=True,
+        ).start()
 
     def _show_agy_models(self, models):
         if not models:
-            return messagebox.showwarning("提示", "未查询到可用模型，请确认已安装并登录 agy。")
-        cur = load_full_config().get("agy_model") or DEFAULT_AGY_MODEL
-        self.agy_menu.configure(values=[f"{i}  ({n})" for i, n in models])
-        self.agy_menu.set(next((f"{i}  ({n})" for i, n in models if i == cur), cur))
+            self.agy_family_menu.configure(values=["未检测到"])
+            return self.agy_family_menu.set("未检测到")
+        groups = {}
+        for mid, name in models:
+            if name.endswith(")") and " (" in name:
+                fam, tier = name.rsplit(" (", 1)
+                tier = tier[:-1]
+            else:
+                fam, tier = name, "默认"
+            groups.setdefault(fam, {})[tier] = mid
+        self._agy_groups = groups
+        self.agy_family_menu.configure(values=list(groups.keys()))
+        # 优先回显当前内存选中项，否则选第一个模型的最低档
+        cur = auto_summary.CURRENT_AGY_MODEL
+        hit = next(((f, t) for f, ts in groups.items() for t, i in ts.items() if i == cur), None)
+        fam = hit[0] if hit else next(iter(groups))
+        self.agy_family_menu.set(fam)
+        self._on_agy_family(fam, prefer_tier=hit[1] if hit else None)
+
+    def _on_agy_family(self, fam: str, prefer_tier: str = None):
+        tiers = list(self._agy_groups.get(fam, {}).keys())
+        if not tiers:
+            return
+        self.agy_tier_menu.configure(values=tiers)
+        tier = prefer_tier if prefer_tier in tiers else ("Low" if "Low" in tiers else tiers[0])
+        self.agy_tier_menu.set(tier)
+        self._apply_agy_model()
+
+    def _apply_agy_model(self):
+        fam, tier = self.agy_family_menu.get(), self.agy_tier_menu.get()
+        mid = self._agy_groups.get(fam, {}).get(tier)
+        if mid:
+            auto_summary.CURRENT_AGY_MODEL = mid
+            self._refresh_summary_status()
 
     def _toggle_key_visibility(self):
         if self.ent_api_key.cget("show") == "*":
@@ -1253,7 +1282,7 @@ class ToolsApp(ctk.CTk):
         self._save_ai_config()
 
     def _load_ai_config_display(self):
-        self.agy_menu.set(load_full_config().get("agy_model") or DEFAULT_AGY_MODEL)
+        self._query_agy_models()
         _, url, key = load_user_config()
         self._set_api_url(url)
         self.ent_api_key.delete(0, "end")

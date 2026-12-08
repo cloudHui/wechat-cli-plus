@@ -314,9 +314,7 @@ def get_ai_engine_desc(cfg: dict = None) -> str:
     if cfg is None:
         cfg = load_full_config()
     if get_agy_path():
-        return f"官方 agy CLI ({cfg.get('agy_model') or DEFAULT_AGY_MODEL}，本地免 Key 静默驱动)"
-    if get_antigravity_exe():
-        return "本地 Antigravity 引擎 (Gemini Flash，本地免 Key 静默驱动)"
+        return f"官方 agy CLI ({CURRENT_AGY_MODEL}，本地免 Key 静默驱动)"
     if cfg.get("ai_api_key"):
         url = cfg.get("ai_api_url", "")
         short_url = url[:25] + "..." if len(url) > 25 else url
@@ -396,7 +394,8 @@ def get_agy_path() -> str:
 
 
 MAX_CLI_PROMPT_CHARS = 15000
-DEFAULT_AGY_MODEL = "gemini-4-hydrogen-low"  # 可选档位中最低
+DEFAULT_AGY_MODEL = "gemini-4-hydrogen-low"
+CURRENT_AGY_MODEL = DEFAULT_AGY_MODEL
 
 
 def list_agy_models() -> list:
@@ -426,8 +425,7 @@ def call_agy_cli(chat_name: str, messages: list) -> tuple:
     if not agy_path:
         return None, "未找到 agy CLI 命令"
 
-    cfg = load_full_config()
-    model_name = cfg.get("agy_model") or DEFAULT_AGY_MODEL
+    model_name = CURRENT_AGY_MODEL
     prompt = build_summary_prompt(chat_name, messages)
     temp_path = None
     print(f"⏳ 正在调用官方 agy CLI ({model_name}) 提炼总结 (请稍候)...", flush=True)
@@ -474,83 +472,6 @@ def call_agy_cli(chat_name: str, messages: list) -> tuple:
                 pass
 
 
-def get_antigravity_exe() -> str:
-    """自动定位 Antigravity 内部的 language_server.exe CLI"""
-    # 1. 尝试从 agentapi.bat 中提取真实路径
-    bat_path = os.path.expanduser("~/.gemini/antigravity/bin/agentapi.bat")
-    if os.path.exists(bat_path):
-        try:
-            with open(bat_path, "r", encoding="utf-8", errors="replace") as f:
-                content = f.read()
-                m = re.search(r'"([^"]*language_server\.exe)"', content)
-                if m and os.path.exists(m.group(1)):
-                    return m.group(1)
-        except Exception:
-            pass
-
-    # 2. 默认安装路径探测
-    candidates = [
-        os.path.expandvars(r"%LOCALAPPDATA%\Programs\antigravity\resources\bin\language_server.exe"),
-        os.path.expandvars(r"%APPDATA%\Local\Programs\antigravity\resources\bin\language_server.exe"),
-    ]
-    for c in candidates:
-        if os.path.exists(c):
-            return c
-    return None
-
-
-def call_antigravity_cli(chat_name: str, messages: list) -> str:
-    """直接调用本地安装的 Antigravity 客户端底层 CLI (Gemini Flash)，免 API Key 极速总结"""
-    exe_path = get_antigravity_exe()
-    if not exe_path:
-        return None
-
-    prompt = build_summary_prompt(chat_name, messages)
-    temp_path = None
-    cli_prompt = prompt
-    if len(prompt) > MAX_CLI_PROMPT_CHARS:
-        temp_path = _write_prompt_temp_file(prompt)
-        cli_prompt = f"请使用 read_file 工具读取文件 {temp_path} 中的完整指令与聊天记录，并严格按照要求直接输出纯净 Markdown 总结。"
-
-    cmd = [exe_path, "agentapi", "new-conversation", "--model=flash", f"--title=微信总结:{chat_name}", cli_prompt]
-    env = os.environ.copy()
-    env["PYTHONIOENCODING"] = "utf-8"
-    cid = None
-    try:
-        kwargs = get_subprocess_flags()
-        res = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", env=env, timeout=30, **kwargs)
-        if res.returncode != 0:
-            return None
-        data = json.loads(res.stdout)
-        cid = data.get("response", {}).get("newConversation", {}).get("conversationId")
-        if not cid:
-            return None
-
-        log_file = os.path.expanduser(f"~/.gemini/antigravity/brain/{cid}/.system_generated/logs/transcript.jsonl")
-        for _ in range(90):
-            if os.path.exists(log_file):
-                try:
-                    with open(log_file, "r", encoding="utf-8", errors="replace") as f:
-                        for line in f:
-                            entry = json.loads(line)
-                            # 必须是最终的回答（PLANNER_RESPONSE），且不含工具调用！
-                            if entry.get("source") == "MODEL" and entry.get("type") == "PLANNER_RESPONSE":
-                                if not entry.get("tool_calls") and entry.get("content"):
-                                    return entry["content"].strip()
-                except Exception:
-                    pass
-            time.sleep(1)
-        return None
-    except Exception:
-        return None
-    finally:
-        if temp_path and os.path.exists(temp_path):
-            try:
-                os.remove(temp_path)
-            except Exception:
-                pass
-
-
 def _build_offline_fallback_summary(messages: list, last_error: str = None) -> str:
     """未配置 Key 或 AI 失败时的离线完整简报（杜绝 XML 垃圾，不设截断）"""
     meaningful_texts = []
@@ -579,14 +500,14 @@ def _build_offline_fallback_summary(messages: list, last_error: str = None) -> s
 
 
 def _summarize_single_chunk(chat_name: str, messages: list) -> str:
-    """对单批次消息进行智能多级总结：1. 官方 agy CLI -> 2. 本地 Antigravity 引擎 -> 3. 外部 API Key -> 4. 本地脱敏清洗"""
+    """对单批次消息进行智能多级总结：1. 官方 agy CLI -> 2. 外部 API Key -> 3. 本地脱敏清洗"""
     if not messages:
         return "无新消息。"
 
     last_error = None
     res = None
 
-    # 1. 优先调用官方 agy CLI (-p) 驱动（免 API Key，直接白嫖本地 Gemini Flash）！
+    # 1. 优先调用官方 agy CLI (-p) 驱动
     if get_agy_path():
         agy_res, agy_err = call_agy_cli(chat_name, messages)
         if agy_res:
@@ -594,14 +515,7 @@ def _summarize_single_chunk(chat_name: str, messages: list) -> str:
         else:
             last_error = f"官方 agy 报错: {agy_err}"
 
-    # 2. 备用调用本地 Antigravity 内部 language_server CLI
-    if not res and get_antigravity_exe():
-        print(f"正在尝试调用备用 Antigravity 引擎进行智能提炼...", flush=True)
-        agy_summary = call_antigravity_cli(chat_name, messages)
-        if agy_summary:
-            res = agy_summary
-
-    # 3. 如果本地 CLI 未就绪且配置了外部 API Key，则调外部 API
+    # 2. 如果本地 CLI 未就绪且配置了外部 API Key，则调外部 API
     if not res and AI_API_KEY:
         try:
             res = call_llm_api(chat_name, messages)
