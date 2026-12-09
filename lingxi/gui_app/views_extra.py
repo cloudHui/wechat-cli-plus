@@ -24,7 +24,6 @@ MODULES = [
     ("🎟 我的卡券 & 充值下单", "/coupons", "查可用券与折扣，兑换流量/话费或生成最优档位官方收银台二维码。"),
     ("🎁 我的权益（瑞幸/AI豆/会员）", "/mobile-rights", "查领本月权益、新青年瑞幸咖啡券、AI 豆及已开通会员礼包福袋。"),
     ("🌱 网龄专区 & 惊喜礼抽奖", "/net-age", "月月领权益、网龄等级、生日礼，每日自动检查惊喜礼并抽奖。"),
-    ("🎫 贵州移动 · 每月话费券", "/monthly-coupon", "查看当月直接领券、浏览任务进度与额外领券，每日 08:05 自动检查。"),
 ]
 
 
@@ -130,7 +129,6 @@ class TasksView(ctk.CTkFrame):
             try:
                 c = self.app.server.api("/api/checkin/status")
                 s = self.app.server.api("/api/star-day/status")
-                m = self.app.server.api("/api/monthly-coupon/status")
                 lx = self.app.server.api("/api/lingxi/tasks")
                 lines = [
                     "=== 自动任务调度中心 ===\n",
@@ -138,11 +136,9 @@ class TasksView(ctk.CTkFrame):
                     *[f"   • {a.get('name') or a.get('phone_masked')}: {a.get('signin_message', '—')} | 本月 {a.get('month_count', '—')} 天 | 秒杀 {a.get('flash_message', '—')}" for a in (c.get("accounts") or [])],
                     f"\n2. 【星动日】 签到 {s.get('settings', {}).get('signin_time', '00:01')} · 准备 {s.get('settings', {}).get('prepare_time', '09:30')} · 抢购 10:00",
                     *[f"   • {a.get('name') or a.get('phone_masked')}: 签到={a.get('signin_message', '—')} | 权益={a.get('claim_message', '—')}" for a in (s.get("accounts") or [])],
-                    f"\n3. 【每月话费券（贵州）】 每日 {m.get('settings', {}).get('daily_time', '08:05')}",
-                    *[f"   • {a.get('name') or a.get('phone_masked')}: {a.get('summary') or a.get('message') or '待检查'}" for a in (m.get("accounts") or [])],
-                    f"\n4. 【灵犀定时发送】 共 {len(lx.get('tasks') or [])} 项",
+                    f"\n3. 【灵犀定时发送】 共 {len(lx.get('tasks') or [])} 项",
                     *[f"   • [{t.get('id', '')[:8]}] {t.get('content', '')[:28]} | {t.get('run_at', '')} | {t.get('status', '')}" for t in (lx.get("tasks") or [])],
-                    "\n5. 【周三充值日 & 网龄惊喜礼】\n   • 周三 07:55 准备 / 08:00 抢券，每日 00:01 连续打卡；网龄惊喜礼每日自动检查抽奖。",
+                    "\n4. 【周三充值日 & 网龄惊喜礼】\n   • 周三 07:55 准备 / 08:00 抢券，每日 00:01 连续打卡；网龄惊喜礼每日自动检查抽奖。",
                 ]
                 out = "\n".join(lines) + "\n"
                 self.after(0, lambda: (self.txt.delete("1.0", "end"), self.txt.insert("end", out)))
