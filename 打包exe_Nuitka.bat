@@ -11,7 +11,7 @@ echo 效果：彻底防御 pyinstxtractor 解包与逆向，严格保护核心�
 echo ============================================================
 
 if not exist ".venv\Scripts\python.exe" (
-    echo [错误] 未检测到 .venv 虚拟环境，请先运行 微信助手.bat 进行初始化。
+    echo [错误] 未检测到 .venv 虚拟环境，请先运行 工具.bat 进行初始化。
     pause
     exit /b 1
 )
@@ -44,10 +44,16 @@ echo ============================================================
     --enable-plugin=tk-inter ^
     --include-package-data=customtkinter ^
     --include-package-data=wechat_cli ^
+    --include-data-dir=lingxi/templates=lingxi/templates ^
+    --include-data-dir=lingxi/static=lingxi/static ^
+    --include-data-dir=lingxi/activities=lingxi/activities ^
+    --include-data-dir=lingxi/recharge=lingxi/recharge ^
+    --include-data-dir=lingxi/desktop_assets=lingxi/desktop_assets ^
+    --include-data-files=lingxi/*.json=lingxi/ ^
     --windows-icon-from-ico=app.ico ^
     %CONSOLE_OPT% ^
     --output-dir=dist ^
-    --output-filename=微信AI助手.exe ^
+    --output-filename=工具.exe ^
     gui.py
 
 if %errorlevel% neq 0 (

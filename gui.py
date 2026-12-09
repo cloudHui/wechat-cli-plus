@@ -1394,13 +1394,13 @@ class ToolsApp(ctk.CTk):
                 "执行等级 1 重置", ("#2FA572", "#248A5E"), self._do_cleanup_level_1
             ),
             (
-                "🟡 等级 2：隐私脱敏（粉碎全部微信密钥 + 删除历史总结文档）",
-                "• 动作：粉碎 ~/.wechat-cli (密钥全部抹除) + 彻底删除 summaries 文档\n• 保留：保留 Python 虚拟环境与工具本身\n• 适合：借电脑给他人，确保任何微信密钥与聊天内容彻底无残留",
+                "🟡 等级 2：隐私脱敏（粉碎全部密钥、账号凭据与总结文档）",
+                "• 动作：粉碎 ~/.wechat-cli 微信密钥 + 清空自动工具账号 (lingxi/.local) + 删除 summaries 文档\n• 保留：保留 Python 虚拟环境与工具本身\n• 适合：借电脑给他人，确保微信密钥、移动账号与聊天内容彻底无残留",
                 "执行等级 2 脱敏", ("#D97706", "#B45309"), self._do_cleanup_level_2
             ),
             (
                 "🔴 等级 3：终极销毁（退电脑/归还电脑模式，粉碎一切）",
-                "• 动作：粉碎全部密钥 + 彻底删除总结文档 + 注销定时任务\n• 适合：彻底不再使用这台电脑，电脑不留任何运行轨迹与聊天隐私",
+                "• 动作：粉碎全部密钥与账号凭据 + 删除总结文档与配置 + 注销定时任务\n• 适合：彻底不再使用这台电脑，电脑不留任何运行轨迹与隐私",
                 "执行等级 3 销毁", ("#DC2626", "#B91C1C"), self._do_cleanup_level_3
             )
         ]
@@ -1431,7 +1431,7 @@ class ToolsApp(ctk.CTk):
 
     def _purge_privacy_data(self, include_config: bool = False):
         """统一执行隐私数据物理粉碎（密钥、时间戳、历史总结、Windows 定时任务）"""
-        for p in [os.path.expanduser("~/.wechat-cli"), SUMMARIES_DIR]:
+        for p in [os.path.expanduser("~/.wechat-cli"), SUMMARIES_DIR, os.path.join(BASE_DIR, "lingxi", ".local")]:
             shutil.rmtree(p, ignore_errors=True)
         if os.path.exists(LAST_SYNC_FILE):
             os.remove(LAST_SYNC_FILE)
