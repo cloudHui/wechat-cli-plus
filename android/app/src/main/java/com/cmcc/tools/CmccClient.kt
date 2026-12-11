@@ -32,6 +32,7 @@ object CmccClient {
 
     private val random = SecureRandom()
     private var deviceId: String = List(16) { "0123456789abcdef"[random.nextInt(16)] }.joinToString("")
+    private var numericDeviceId: String = (1..13).map { random.nextInt(10) }.joinToString("")
     private var xk: String = "null"
     private var sessionCookie: String = ""
 
@@ -169,7 +170,7 @@ object CmccClient {
             put("deviceWidth", "1080")
             put("deviceHeight", "2400")
             put("density", "440")
-            put("deviceId", "6694594664447")
+            put("deviceId", numericDeviceId)
             put("appVersion", CV)
             put("cellNums", "99999999999")
             put("cellNum", "99999999999")
