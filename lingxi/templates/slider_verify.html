@@ -4,70 +4,15 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>中国移动安全验证</title>
-  <style>
-    * { box-sizing: border-box; }
-    body {
-      margin: 0; padding: 20px 15px;
-      background: #181a1b; color: #f3f4f6;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Microsoft YaHei", sans-serif;
-      display: flex; justify-content: center; align-items: center; min-height: 95vh;
-    }
-    .slider-card {
-      background: #23272e; border: 1px solid #374151; border-radius: 12px;
-      padding: 24px 20px; width: 100%; max-width: 380px;
-      box-shadow: 0 10px 25px rgba(0,0,0,0.5); text-align: center;
-    }
-    h2 { font-size: 16px; margin: 0 0 6px 0; color: #60a5fa; }
-    p.phone-tip { font-size: 13px; color: #9ca3af; margin: 0 0 16px 0; }
-    .status-msg { font-size: 13px; margin-top: 14px; min-height: 20px; font-weight: 500; }
-    iframe { width: 320px; height: 180px; border: none; overflow: hidden; display: block; margin: 0 auto; transition: height 0.2s ease; }
-  </style>
+  <link rel="stylesheet" href="/static/slider-verify.css?v=2">
 </head>
 <body>
-  <div class="slider-card">
+  <div class="slider-card" data-ticket="{{ ticket }}">
     <h2>🛡️ 中国移动官方安全验证</h2>
     <p class="phone-tip">手机号：<strong id="phone-display">{{ phone_masked }}</strong></p>
     <iframe id="slider-iframe" src="/static/coupon-captcha.html?context=login&app_id={{ app_id }}&device_path={{ device_path }}"></iframe>
-    <div class="status-msg" id="status-msg" style="color: #fbbf24;">请向右拖动上方拼图滑块</div>
+    <div class="status-msg" id="status-msg">请向右拖动上方拼图滑块</div>
   </div>
-  <script>
-    const ticket = "{{ ticket }}";
-    window.addEventListener('message', async (e) => {
-      if (e.data && e.data.type === 'login-captcha-size') {
-        const iframe = document.getElementById('slider-iframe');
-        if (iframe && Number.isFinite(e.data.height) && e.data.height > 50) {
-          iframe.style.height = (e.data.height + 15) + 'px';
-        }
-      }
-      if (e.data && e.data.type === 'login-captcha-success') {
-        const token = e.data.token;
-        const msg = document.getElementById('status-msg');
-        msg.style.color = '#38bdf8';
-        msg.textContent = '✔ 滑块验证通过，正在自动登录…';
-        try {
-          const resp = await fetch('/api/logins/slider-submit', {
-            method: 'POST',
-            headers: {'Content-Type': 'application/json'},
-            body: JSON.stringify({ticket: ticket, slider_token: token})
-          });
-          const result = await resp.json();
-          if (resp.ok) {
-            msg.style.color = '#34d399';
-            msg.textContent = '✔ 登录成功！已加入账号池，本窗口即将关闭…';
-            setTimeout(() => {
-              window.close();
-              msg.textContent = '✔ 登录成功！已加入账号池，您可以关闭此网页了。';
-            }, 1200);
-          } else {
-            msg.style.color = '#f87171';
-            msg.textContent = '❌ ' + (result.error || '登录失败，请重试');
-          }
-        } catch (err) {
-          msg.style.color = '#f87171';
-          msg.textContent = '❌ 网络请求失败：' + err.message;
-        }
-      }
-    });
-  </script>
+  <script src="/static/slider-verify.js?v=2" defer></script>
 </body>
 </html>

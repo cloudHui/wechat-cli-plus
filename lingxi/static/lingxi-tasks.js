@@ -65,7 +65,7 @@ function render(){
 async function refresh(){
   if(loading)return;loading=true;
   try{
-    const data=await api('/api/lingxi/tasks');tasks=data.tasks;render();
+    const [data,loginData]=await Promise.all([api('/api/lingxi/tasks'),api('/api/logins')]);tasks=data.tasks;accounts=loginData.accounts||[];render();
     $('send-runtime').textContent=`并发 ${data.settings.concurrency} · 进行中 ${data.settings.running} · 排队 ${data.settings.queued}`;
     $('sync-state').textContent='北京时间 · 最近同步 '+new Date().toLocaleTimeString('zh-CN',{hour12:false});
     if(data.warning)feedback(data.warning);

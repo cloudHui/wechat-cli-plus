@@ -9,10 +9,9 @@ import urllib.error
 import customtkinter as ctk
 from tkinter import messagebox
 
+from gui_app.views_core import font, quick_task_actions
 from runtime_paths import DATA_DIR, ROOT, VERSION
 
-FONT_MAIN = "Microsoft YaHei UI"
-FONT_MONO = "Consolas"
 
 MODULES = [
     ("📊 信息查询（余量/账单/退订）", "/information", "查流量通话余量明细、近12个月账单，支持核对并退订已订业务。"),
@@ -36,12 +35,12 @@ class ChatView(ctk.CTkFrame):
 
         top = ctk.CTkFrame(self, corner_radius=10)
         top.grid(row=0, column=0, sticky="ew", padx=5, pady=(0, 8))
-        ctk.CTkLabel(top, text="对话账号:", font=ctk.CTkFont(family=FONT_MAIN, size=13, weight="bold")).grid(row=0, column=0, padx=(14, 8), pady=10)
+        ctk.CTkLabel(top, text="对话账号:", font=font(13, True)).grid(row=0, column=0, padx=(14, 8), pady=10)
         self.opt_acc = ctk.CTkOptionMenu(top, values=["暂无账号"], width=190)
         self.opt_acc.grid(row=0, column=1, padx=6, pady=10)
         ctk.CTkButton(top, text="🆕 新建会话", width=100, height=30, command=self._new_chat).grid(row=0, column=2, padx=6, pady=10)
 
-        self.txt = ctk.CTkTextbox(self, font=ctk.CTkFont(family=FONT_MAIN, size=13), wrap="word")
+        self.txt = ctk.CTkTextbox(self, font=font(13), wrap="word")
         self.txt.grid(row=1, column=0, sticky="nsew", padx=5, pady=(0, 8))
         self.txt.insert("end", "🤖 灵犀助手：请选择已登录账号，在下方输入消息开始对话。\n\n")
 
@@ -51,7 +50,7 @@ class ChatView(ctk.CTkFrame):
         self.ent = ctk.CTkEntry(bottom, placeholder_text="输入发送给灵犀的消息（回车发送）...", height=38)
         self.ent.grid(row=0, column=0, padx=10, pady=10, sticky="ew")
         self.ent.bind("<Return>", lambda _e: self._send())
-        self.btn_send = ctk.CTkButton(bottom, text="发送", width=100, height=38, font=ctk.CTkFont(family=FONT_MAIN, size=13, weight="bold"), command=self._send)
+        self.btn_send = ctk.CTkButton(bottom, text="发送", width=100, height=38, font=font(13, True), command=self._send)
         self.btn_send.grid(row=0, column=1, padx=(0, 10), pady=10)
 
     def sync_accounts(self, accs: list[dict]):
@@ -99,7 +98,7 @@ class ChatView(ctk.CTkFrame):
                 self.app.chat_queue.put(("append", f"\n❌ {exc}\n"))
             finally:
                 self.app.chat_queue.put(("append", "\n\n"))
-                self.after(0, lambda: self.btn_send.configure(state="normal", text="发送"))
+                self.app.ui_call(lambda: self.btn_send.configure(state="normal", text="发送"))
 
         threading.Thread(target=_work, daemon=True).start()
 
@@ -113,13 +112,12 @@ class TasksView(ctk.CTkFrame):
 
         top = ctk.CTkFrame(self, corner_radius=10)
         top.grid(row=0, column=0, sticky="ew", padx=5, pady=(0, 8))
-        ctk.CTkLabel(top, text="⏰ 自动任务调度与实时进度", font=ctk.CTkFont(family=FONT_MAIN, size=16, weight="bold")).grid(row=0, column=0, padx=15, pady=12, sticky="w")
+        ctk.CTkLabel(top, text="⏰ 自动任务调度与实时进度", font=font(16, True)).grid(row=0, column=0, padx=15, pady=12, sticky="w")
         ctk.CTkButton(top, text="🔄 刷新", width=80, command=self.on_show).grid(row=0, column=1, padx=6)
-        ctk.CTkButton(top, text="📅 立即签到", width=96, command=lambda: app.trigger_task("/api/checkin/run", {"kind": "signin"}, "签到")).grid(row=0, column=2, padx=4)
-        ctk.CTkButton(top, text="⭐ 星动日", width=90, command=lambda: app.trigger_task("/api/star-day/signin", {}, "星动日")).grid(row=0, column=3, padx=4)
-        ctk.CTkButton(top, text="🎫 话费券", width=90, command=lambda: app.trigger_task("/api/monthly-coupon/run", {}, "每月话费券")).grid(row=0, column=4, padx=4)
+        for col, (text, cmd, color) in enumerate(quick_task_actions(app), start=2):
+            ctk.CTkButton(top, text=text, width=110, fg_color=color, command=cmd).grid(row=0, column=col, padx=4)
 
-        self.txt = ctk.CTkTextbox(self, font=ctk.CTkFont(family=FONT_MAIN, size=13), wrap="word")
+        self.txt = ctk.CTkTextbox(self, font=font(13), wrap="word")
         self.txt.grid(row=1, column=0, sticky="nsew", padx=5)
 
     def on_show(self):
@@ -141,7 +139,7 @@ class TasksView(ctk.CTkFrame):
                     "\n4. 【周三充值日 & 网龄惊喜礼】\n   • 周三 07:55 准备 / 08:00 抢券，每日 00:01 连续打卡；网龄惊喜礼每日自动检查抽奖。",
                 ]
                 out = "\n".join(lines) + "\n"
-                self.after(0, lambda: (self.txt.delete("1.0", "end"), self.txt.insert("end", out)))
+                self.app.ui_call(lambda: (self.txt.delete("1.0", "end"), self.txt.insert("end", out)))
             except Exception as exc:
                 self.app.log(f"[任务] 刷新失败：{exc}")
 
@@ -152,15 +150,15 @@ class ModulesView(ctk.CTkFrame):
     def __init__(self, master, app):
         super().__init__(master, fg_color="transparent")
         self.grid_columnconfigure((0, 1), weight=1)
-        ctk.CTkLabel(self, text="🧩 移动业务中心（点击卡片打开对应完整页面）", font=ctk.CTkFont(family=FONT_MAIN, size=16, weight="bold")).grid(
+        ctk.CTkLabel(self, text="🧩 移动业务中心（点击卡片打开对应完整页面）", font=font(16, True)).grid(
             row=0, column=0, columnspan=2, padx=10, pady=(4, 12), sticky="w"
         )
         for idx, (title, path, desc) in enumerate(MODULES):
             card = ctk.CTkFrame(self, corner_radius=10)
             card.grid(row=(idx // 2) + 1, column=idx % 2, sticky="nsew", padx=6, pady=6)
             card.grid_columnconfigure(0, weight=1)
-            ctk.CTkLabel(card, text=title, font=ctk.CTkFont(family=FONT_MAIN, size=14, weight="bold")).grid(row=0, column=0, padx=14, pady=(10, 2), sticky="w")
-            ctk.CTkLabel(card, text=desc, font=ctk.CTkFont(family=FONT_MAIN, size=12), text_color=("gray35", "gray70"), wraplength=320, justify="left").grid(row=1, column=0, padx=14, pady=(0, 10), sticky="w")
+            ctk.CTkLabel(card, text=title, font=font(14, True)).grid(row=0, column=0, padx=14, pady=(10, 2), sticky="w")
+            ctk.CTkLabel(card, text=desc, font=font(12), text_color=("gray35", "gray70"), wraplength=320, justify="left").grid(row=1, column=0, padx=14, pady=(0, 10), sticky="w")
             ctk.CTkButton(card, text="打开 →", width=74, height=28, command=lambda p=path: app.open_web(p)).grid(row=0, column=1, rowspan=2, padx=12, pady=10)
 
 
@@ -171,7 +169,7 @@ class SettingsView(ctk.CTkFrame):
         card = ctk.CTkFrame(self, corner_radius=10)
         card.grid(row=0, column=0, sticky="ew", padx=5, pady=5)
         card.grid_columnconfigure(1, weight=1)
-        ctk.CTkLabel(card, text="⚙️ 平台管理与本地数据", font=ctk.CTkFont(family=FONT_MAIN, size=16, weight="bold")).grid(row=0, column=0, columnspan=2, padx=16, pady=(16, 8), sticky="w")
+        ctk.CTkLabel(card, text="⚙️ 平台管理与本地数据", font=font(16, True)).grid(row=0, column=0, columnspan=2, padx=16, pady=(16, 8), sticky="w")
 
         for i, (k, v) in enumerate([
             ("版本：", f"v{VERSION}"),
@@ -179,8 +177,8 @@ class SettingsView(ctk.CTkFrame):
             ("加密数据库：", str(DATA_DIR / "accounts.sqlite3")),
             ("充值日目录：", str(ROOT / "recharge" / ".local")),
         ], start=1):
-            ctk.CTkLabel(card, text=k, font=ctk.CTkFont(family=FONT_MAIN, size=13, weight="bold")).grid(row=i, column=0, padx=16, pady=6, sticky="w")
-            ctk.CTkLabel(card, text=v, font=ctk.CTkFont(family=FONT_MONO, size=12)).grid(row=i, column=1, padx=8, pady=6, sticky="w")
+            ctk.CTkLabel(card, text=k, font=font(13, True)).grid(row=i, column=0, padx=16, pady=6, sticky="w")
+            ctk.CTkLabel(card, text=v, font=font(12, mono=True)).grid(row=i, column=1, padx=8, pady=6, sticky="w")
 
         bar = ctk.CTkFrame(card, fg_color="transparent")
         bar.grid(row=5, column=0, columnspan=2, padx=16, pady=16, sticky="w")

@@ -11,6 +11,19 @@ from runtime_paths import VERSION
 
 FONT_MAIN = "Microsoft YaHei UI"
 FONT_MONO = "Consolas"
+OK, ERR, INFO = "lightgreen", "#ff6b6b", "#38bdf8"
+
+
+def font(size: int = 13, bold: bool = False, mono: bool = False) -> ctk.CTkFont:
+    return ctk.CTkFont(family=FONT_MONO if mono else FONT_MAIN, size=size, weight="bold" if bold else "normal")
+
+
+def quick_task_actions(app) -> list:
+    """快捷任务按钮（总览页与调度页共用）：统一对全部有效账号执行。"""
+    return [
+        ("📅 每日签到", lambda: app.trigger_task("/api/checkin/run", {"kind": "signin"}, "签到", all_accounts=True), "#1f6aa5"),
+        ("⭐ 星动日签到", lambda: app.trigger_task("/api/star-day/signin", {}, "星动日", all_accounts=True), "#1f6aa5"),
+    ]
 
 
 class DashboardView(ctk.CTkFrame):
@@ -23,11 +36,11 @@ class DashboardView(ctk.CTkFrame):
         card = ctk.CTkFrame(self, corner_radius=10)
         card.grid(row=0, column=0, sticky="ew", pady=(0, 10), padx=5)
         card.grid_columnconfigure((0, 1, 2), weight=1)
-        self.lbl_srv = ctk.CTkLabel(card, text="🟢 服务状态: 启动中...", font=ctk.CTkFont(family=FONT_MAIN, size=13, weight="bold"))
+        self.lbl_srv = ctk.CTkLabel(card, text="🟢 服务状态: 启动中...", font=font(13, True))
         self.lbl_srv.grid(row=0, column=0, padx=15, pady=12, sticky="w")
-        self.lbl_acc = ctk.CTkLabel(card, text="👤 共享账号池: 0 个", font=ctk.CTkFont(family=FONT_MAIN, size=13))
+        self.lbl_acc = ctk.CTkLabel(card, text="👤 共享账号池: 0 个", font=font(13))
         self.lbl_acc.grid(row=0, column=1, padx=15, pady=12, sticky="w")
-        ctk.CTkLabel(card, text="⏰ 9 大后台调度运行中", font=ctk.CTkFont(family=FONT_MAIN, size=13), text_color=("green", "lightgreen")).grid(
+        ctk.CTkLabel(card, text="⏰ 9 大后台调度运行中", font=font(13), text_color=("green", OK)).grid(
             row=0, column=2, padx=15, pady=12, sticky="e"
         )
 
@@ -35,19 +48,17 @@ class DashboardView(ctk.CTkFrame):
         bar.grid(row=1, column=0, sticky="ew", pady=(0, 10), padx=5)
         actions = [
             ("🔄 刷新状态", app.refresh_all_data, None),
-            ("📅 每日签到", lambda: app.trigger_task("/api/checkin/run", {"kind": "signin"}, "签到"), "#1f6aa5"),
-            ("⭐ 星动日签到", lambda: app.trigger_task("/api/star-day/signin", {}, "星动日"), "#1f6aa5"),
-            ("🎫 每月话费券", lambda: app.trigger_task("/api/monthly-coupon/run", {}, "每月话费券"), None),
+            *quick_task_actions(app),
             ("➕ 管理账号", lambda: app.select_view("accounts"), "#2b8a3e"),
         ]
         for idx, (text, cmd, color) in enumerate(actions):
-            ctk.CTkButton(bar, text=text, height=34, font=ctk.CTkFont(family=FONT_MAIN, size=13), command=cmd, **({"fg_color": color} if color else {})).grid(
+            ctk.CTkButton(bar, text=text, height=34, font=font(13), command=cmd, **({"fg_color": color} if color else {})).grid(
                 row=0, column=idx, padx=8, pady=10
             )
 
         ctk.CTkLabel(
             self, text="💡 凭据由 Windows DPAPI 加密存于本机 .local/accounts.sqlite3，免抓包直接短信登录。",
-            font=ctk.CTkFont(family=FONT_MAIN, size=12), text_color=("gray40", "gray70"), anchor="w"
+            font=font(12), text_color=("gray40", "gray70"), anchor="w"
         ).grid(row=2, column=0, sticky="ew", padx=10, pady=(0, 6))
 
         tabs = ctk.CTkTabview(self, corner_radius=10)
@@ -56,9 +67,9 @@ class DashboardView(ctk.CTkFrame):
         for t in (t_ov, t_log):
             t.grid_columnconfigure(0, weight=1)
             t.grid_rowconfigure(0, weight=1)
-        self.txt_overview = ctk.CTkTextbox(t_ov, font=ctk.CTkFont(family=FONT_MAIN, size=13), wrap="word")
+        self.txt_overview = ctk.CTkTextbox(t_ov, font=font(13), wrap="word")
         self.txt_overview.grid(row=0, column=0, sticky="nsew", padx=6, pady=6)
-        self.txt_logs = ctk.CTkTextbox(t_log, font=ctk.CTkFont(family=FONT_MONO, size=12), wrap="word")
+        self.txt_logs = ctk.CTkTextbox(t_log, font=font(12, mono=True), wrap="word")
         self.txt_logs.grid(row=0, column=0, sticky="nsew", padx=6, pady=6)
 
     def on_show(self):
@@ -107,7 +118,7 @@ class AccountsView(ctk.CTkFrame):
         head = ctk.CTkFrame(left, fg_color="transparent")
         head.grid(row=0, column=0, sticky="ew", padx=12, pady=(12, 6))
         head.grid_columnconfigure(0, weight=1)
-        ctk.CTkLabel(head, text="共享账号池", font=ctk.CTkFont(family=FONT_MAIN, size=16, weight="bold")).grid(row=0, column=0, sticky="w")
+        ctk.CTkLabel(head, text="共享账号池", font=font(16, True)).grid(row=0, column=0, sticky="w")
 
         self.acc_scroll = ctk.CTkScrollableFrame(left, corner_radius=8)
         self.acc_scroll.grid(row=1, column=0, sticky="nsew", padx=12, pady=(0, 12))
@@ -117,13 +128,13 @@ class AccountsView(ctk.CTkFrame):
         right.grid(row=0, column=1, sticky="nsew", padx=(4, 5), pady=5)
         right.grid_columnconfigure(0, weight=1)
 
-        ctk.CTkLabel(right, text="免抓包短信登录", font=ctk.CTkFont(family=FONT_MAIN, size=16, weight="bold")).grid(row=0, column=0, padx=16, pady=(16, 4), sticky="w")
-        ctk.CTkLabel(right, text="自动初始化设备指纹与 xk，所有功能共享会话。", font=ctk.CTkFont(family=FONT_MAIN, size=12), text_color=("gray40", "gray70")).grid(row=1, column=0, padx=16, pady=(0, 10), sticky="w")
+        ctk.CTkLabel(right, text="免抓包短信登录", font=font(16, True)).grid(row=0, column=0, padx=16, pady=(16, 4), sticky="w")
+        ctk.CTkLabel(right, text="自动初始化设备指纹与 xk，所有功能共享会话。", font=font(12), text_color=("gray40", "gray70")).grid(row=1, column=0, padx=16, pady=(0, 10), sticky="w")
 
         self.ent_name = self._field(right, 2, "账号备注（可选）", "例如：主卡 / 副卡")
         self.ent_phone = self._field(right, 4, "中国移动手机号", "11 位中国移动手机号")
 
-        ctk.CTkLabel(right, text="短信验证码", font=ctk.CTkFont(family=FONT_MAIN, size=13)).grid(row=6, column=0, padx=16, pady=(4, 2), sticky="w")
+        ctk.CTkLabel(right, text="短信验证码", font=font(13)).grid(row=6, column=0, padx=16, pady=(4, 2), sticky="w")
         row = ctk.CTkFrame(right, fg_color="transparent")
         row.grid(row=7, column=0, padx=16, pady=(0, 14), sticky="ew")
         row.grid_columnconfigure(0, weight=1)
@@ -132,9 +143,9 @@ class AccountsView(ctk.CTkFrame):
         self.btn_sms = ctk.CTkButton(row, text="获取验证码", width=110, height=34, command=self._send_sms)
         self.btn_sms.grid(row=0, column=1)
 
-        self.btn_login = ctk.CTkButton(right, text="✅ 登录并加入账号池", height=38, fg_color="#2b8a3e", hover_color="#237032", font=ctk.CTkFont(family=FONT_MAIN, size=14, weight="bold"), command=self._submit_login)
+        self.btn_login = ctk.CTkButton(right, text="✅ 登录并加入账号池", height=38, fg_color="#2b8a3e", hover_color="#237032", font=font(14, True), command=self._submit_login)
         self.btn_login.grid(row=8, column=0, padx=16, pady=(4, 10), sticky="ew")
-        self.lbl_fb = ctk.CTkLabel(right, text="", font=ctk.CTkFont(family=FONT_MAIN, size=12), wraplength=300, justify="left")
+        self.lbl_fb = ctk.CTkLabel(right, text="", font=font(12), wraplength=300, justify="left")
         self.lbl_fb.grid(row=9, column=0, padx=16, pady=(2, 12), sticky="w")
 
         # 输入发生变动或获得焦点时立即抹去历史报错
@@ -142,15 +153,15 @@ class AccountsView(ctk.CTkFrame):
             ent.bind("<Key>", lambda e: self.lbl_fb.configure(text=""))
             ent.bind("<FocusIn>", lambda e: self.lbl_fb.configure(text=""))
 
-    def _ui(self, fn):
-        if hasattr(self.app, "ui_call"):
-            self.app.ui_call(fn)
-        else:
-            self.after(0, fn)
+    def _login_ok(self, msg: str):
+        """登录成功统一收尾：提示、清空表单、刷新账号池（直登与滑块登录共用）。"""
+        self._feedback(f"✔ {msg}（已安全存入本地账号池）", OK)
+        self._clear_inputs()
+        self.app.refresh_all_data()
 
     @staticmethod
     def _field(parent, row, label, placeholder):
-        ctk.CTkLabel(parent, text=label, font=ctk.CTkFont(family=FONT_MAIN, size=13)).grid(row=row, column=0, padx=16, pady=(4, 2), sticky="w")
+        ctk.CTkLabel(parent, text=label, font=font(13)).grid(row=row, column=0, padx=16, pady=(4, 2), sticky="w")
         ent = ctk.CTkEntry(parent, placeholder_text=placeholder, height=34)
         ent.grid(row=row + 1, column=0, padx=16, pady=(0, 10), sticky="ew")
         return ent
@@ -162,15 +173,15 @@ class AccountsView(ctk.CTkFrame):
         for child in self.acc_scroll.winfo_children():
             child.destroy()
         if not accs:
-            ctk.CTkLabel(self.acc_scroll, text="暂无账号，请在右侧输入手机号获取验证码登录。", font=ctk.CTkFont(family=FONT_MAIN, size=13), text_color=("gray40", "gray70")).grid(row=0, column=0, pady=20)
+            ctk.CTkLabel(self.acc_scroll, text="暂无账号，请在右侧输入手机号获取验证码登录。", font=font(13), text_color=("gray40", "gray70")).grid(row=0, column=0, pady=20)
             return
         for idx, acc in enumerate(accs):
             card = ctk.CTkFrame(self.acc_scroll, corner_radius=8)
             card.grid(row=idx, column=0, sticky="ew", padx=4, pady=5)
             card.grid_columnconfigure(0, weight=1)
             badge = "🟢 已登录" if acc.get("status") == "active" else "🟠 需验证"
-            ctk.CTkLabel(card, text=f"{badge}  {acc['phone_masked']} {acc.get('name') or ''}".strip(), font=ctk.CTkFont(family=FONT_MAIN, size=14, weight="bold")).grid(row=0, column=0, padx=12, pady=(8, 2), sticky="w")
-            ctk.CTkLabel(card, text=acc.get("message") or "后台自动维护", font=ctk.CTkFont(family=FONT_MAIN, size=12), text_color=("gray35", "gray70")).grid(row=1, column=0, padx=12, pady=(0, 8), sticky="w")
+            ctk.CTkLabel(card, text=f"{badge}  {acc['phone_masked']} {acc.get('name') or ''}".strip(), font=font(14, True)).grid(row=0, column=0, padx=12, pady=(8, 2), sticky="w")
+            ctk.CTkLabel(card, text=acc.get("message") or "后台自动维护", font=font(12), text_color=("gray35", "gray70")).grid(row=1, column=0, padx=12, pady=(0, 8), sticky="w")
             btns = ctk.CTkFrame(card, fg_color="transparent")
             btns.grid(row=0, column=1, rowspan=2, padx=10, pady=8)
             ctk.CTkButton(btns, text="校验重连", width=74, height=28, command=lambda a=acc: self._check(a)).grid(row=0, column=0, padx=3)
@@ -189,7 +200,7 @@ class AccountsView(ctk.CTkFrame):
     def _send_sms(self):
         phone = self.ent_phone.get().strip()
         if len(phone) != 11 or not phone.isdigit() or not phone.startswith("1"):
-            return self._feedback("❌ 请输入正确的 11 位手机号。", "#ff6b6b")
+            return self._feedback("❌ 请输入正确的 11 位手机号。", ERR)
         self.btn_sms.configure(state="disabled", text="发送中...")
         self._feedback("正在请求验证码...")
 
@@ -197,8 +208,8 @@ class AccountsView(ctk.CTkFrame):
             try:
                 res = self.app.server.api("/api/logins/sms", {"phone": phone})
                 if res.get("reused"):
-                    self._ui(lambda: (
-                        self._feedback("✔ 该号码已登录且有效，已直接复用。", "lightgreen"),
+                    self.app.ui_call(lambda: (
+                        self._feedback("✔ 该号码已登录且有效，已直接复用。", OK),
                         self.app.refresh_all_data()
                     ))
                     return
@@ -206,12 +217,12 @@ class AccountsView(ctk.CTkFrame):
                 self.sms_cooldown_until = time.time() + int(res.get("retry_after") or 60)
                 msg = f"✔ 验证码已发至 {res.get('phone_masked', phone)}"
                 self.app.log(f"[短信] {msg}")
-                self._ui(lambda: self._feedback(msg, "lightgreen"))
+                self.app.ui_call(lambda: self._feedback(msg, OK))
             except Exception as exc:
                 self.app.log(f"[短信] 失败：{exc}")
-                self._ui(lambda e=str(exc): self._feedback(f"❌ {e}", "#ff6b6b"))
+                self.app.ui_call(lambda e=str(exc): self._feedback(f"❌ {e}", ERR))
             finally:
-                self._ui(self.tick_cooldown)
+                self.app.ui_call(self.tick_cooldown)
 
         threading.Thread(target=_work, daemon=True).start()
 
@@ -227,7 +238,7 @@ class AccountsView(ctk.CTkFrame):
     def _submit_login(self):
         phone, code, name = self.ent_phone.get().strip(), self.ent_code.get().strip(), self.ent_name.get().strip()
         if len(phone) != 11 or len(code) != 6:
-            return self._feedback("❌ 请填写 11 位手机号与 6 位验证码。", "#ff6b6b")
+            return self._feedback("❌ 请填写 11 位手机号与 6 位验证码。", ERR)
         self.btn_login.configure(state="disabled", text="登录中...")
 
         def _work():
@@ -238,11 +249,7 @@ class AccountsView(ctk.CTkFrame):
                 res = self.app.server.api("/api/logins/login", payload, timeout=35)
                 msg = res.get("message") or "登录成功！"
                 self.app.log(f"[账号] {phone[:3]}****{phone[-4:]} {msg}")
-                self._ui(lambda: (
-                    self._feedback(f"✔ {msg}（已安全存入本地账号池）", "lightgreen"),
-                    self._clear_inputs(),
-                    self.app.refresh_all_data()
-                ))
+                self.app.ui_call(lambda: self._login_ok(msg))
             except Exception as exc:
                 err = str(exc)
                 err_code = getattr(exc, "code", "")
@@ -258,15 +265,15 @@ class AccountsView(ctk.CTkFrame):
                         })
                         ticket = t_res.get("ticket")
                         if ticket:
-                            self._ui(lambda: self._feedback("⏳ 已弹出专属验证滑块，请在网页拖动滑块完成验证…", "#38bdf8"))
-                            self._ui(lambda t=ticket: self.app.open_web(f"/slider-verify?ticket={t}"))
+                            self.app.ui_call(lambda: self._feedback("⏳ 已弹出专属验证滑块，请在网页拖动滑块完成验证…", INFO))
+                            self.app.ui_call(lambda t=ticket: self.app.open_web(f"/slider-verify?ticket={t}"))
                             self._start_slider_polling(ticket)
                             return
                     except Exception as e:
                         self.app.log(f"[滑块] 创建验证会话失败：{e}")
-                self._ui(lambda e=err: self._feedback(f"❌ {e}", "#ff6b6b"))
+                self.app.ui_call(lambda e=err: self._feedback(f"❌ {e}", ERR))
             finally:
-                self._ui(lambda: self.btn_login.configure(state="normal", text="✅ 登录并加入账号池"))
+                self.app.ui_call(lambda: self.btn_login.configure(state="normal", text="✅ 登录并加入账号池"))
 
         threading.Thread(target=_work, daemon=True).start()
 
@@ -279,18 +286,14 @@ class AccountsView(ctk.CTkFrame):
                 res = self.app.server.api(f"/api/logins/slider-ticket/{ticket}")
                 st = res.get("status")
                 if st == "success":
-                    self._ui(lambda: (
-                        self._feedback("✔ 登录成功！（已安全存入本地账号池）", "lightgreen"),
-                        self._clear_inputs(),
-                        self.app.refresh_all_data()
-                    ))
+                    self.app.ui_call(lambda: self._login_ok("登录成功！"))
                     return
                 elif st == "failed":
-                    self._ui(lambda: self._feedback(f"❌ {res.get('error', '滑块验证未通过')}", "#ff6b6b"))
+                    self.app.ui_call(lambda: self._feedback(f"❌ {res.get('error', '滑块验证未通过')}", ERR))
                     return
             except Exception:
                 pass
-            self._ui(lambda: self.after(800, lambda: self._start_slider_polling(ticket, count - 1)))
+            self.app.ui_call(lambda: self.after(800, lambda: self._start_slider_polling(ticket, count - 1)))
 
         threading.Thread(target=_poll, daemon=True).start()
 

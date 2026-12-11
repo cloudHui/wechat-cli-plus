@@ -226,7 +226,15 @@ object CmccClient {
         return map.entries.joinToString("; ") { "${it.key}=${it.value}" }
     }
 
+    private fun resetDevice() {
+        deviceId = List(16) { "0123456789abcdef"[random.nextInt(16)] }.joinToString("")
+        numericDeviceId = (1..13).map { random.nextInt(10) }.joinToString("")
+        xk = "null"
+        sessionCookie = ""
+    }
+
     fun sendSms(phone: String) {
+        resetDevice()
         ensureInitialized()
         val payload = JSONObject().apply {
             put("cellNum", phone)

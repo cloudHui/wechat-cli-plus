@@ -172,12 +172,30 @@ class AutoToolsFrame(ctk.CTkFrame):
         if "chat" in self.views:
             self.views["chat"].sync_accounts(self.accounts)
 
-    def trigger_task(self, path: str, payload: dict, label: str, timeout: int = 25):
+    def active_login_ids(self) -> list[str]:
+        """获取当前所有有效账号 ID，若内存为空则实时拉取一次"""
+        accs = self.accounts
+        if not accs and self.server.running:
+            try:
+                accs = self.server.api("/api/logins").get("accounts") or []
+                self.accounts = accs
+            except Exception:
+                accs = []
+        return [a["id"] for a in accs if a.get("id") and a.get("status") == "active"]
+
+    def trigger_task(self, path: str, payload: dict, label: str, timeout: int = 25, all_accounts: bool = False):
         self.log(f"[{label}] 正在执行...")
 
         def _work():
             try:
-                res = self.server.api(path, payload, timeout=timeout)
+                body = dict(payload or {})
+                if all_accounts:
+                    ids = self.active_login_ids()
+                    if not ids:
+                        self.log(f"[{label}] 跳过：共享账号池中暂无有效账号，请先在「账号管理」登录。")
+                        return
+                    body["login_ids"] = ids
+                res = self.server.api(path, body, timeout=timeout)
                 self.log(f"[{label}] {res.get('message', '完成')}")
                 time.sleep(1.0)
                 self.refresh_all_data()
